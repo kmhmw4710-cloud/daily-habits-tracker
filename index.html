@@ -37,7 +37,7 @@ select:focus,input:focus{border-color:var(--acc)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-width:0}
 .kpi{text-align:center}.kpi small{display:block;color:var(--mu);font-size:12px}.kpi b{font-size:24px}.kpi.a b{color:var(--acc)}
-.charts{display:grid;grid-template-columns:1.6fr 1.1fr .8fr;gap:12px}
+.charts{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 .card h2{margin:0 0 8px;font-size:15px;text-align:center}
 .cv{position:relative;height:230px}
 .mid{position:absolute;inset:0 0 28px;display:grid;place-items:center;font-size:26px;font-weight:700;color:var(--acc);pointer-events:none}
@@ -85,7 +85,6 @@ td.g{color:var(--acc);font-weight:700}
 <section class="kpis" id="kpis"></section>
 <section class="charts">
  <div class="card"><h2>التقدم اليومي</h2><div class="cv"><canvas id="c1"></canvas></div></div>
- <div class="card"><h2>التقدم الأسبوعي</h2><div class="cv"><canvas id="c2"></canvas></div></div>
  <div class="card"><h2>التقدم الشهري</h2><div class="cv"><canvas id="c3"></canvas><div class="mid" id="mid"></div></div></div>
 </section>
 <section class="sums">
@@ -173,12 +172,11 @@ function calc(){const dim=new Date(S.y,S.m,0).getDate(),H=S.habits.length,mk=S.y
 /* charts */
 const base={responsive:true,maintainAspectRatio:false,animation:{duration:250},rtl:true,plugins:{legend:{display:false}}};
 const scl={x:{reverse:true,grid:{display:false}},y:{position:'right',min:0,max:100,ticks:{callback:v=>v+'%',stepSize:25},grid:{color:'#1f3a30'}}};
-let C1,C2,C3;
+let C1,C3;
 function initCharts(){if(!window.Chart)return;
  Chart.defaults.color='#9fb8ad';Chart.defaults.font.family='Cairo, Tahoma, sans-serif';
  const tip={callbacks:{label:x=>x.parsed.y+'%'}};
  C1=new Chart($('#c1'),{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:G,borderRadius:4}]},options:{...base,scales:scl,plugins:{legend:{display:false},tooltip:tip}}});
- C2=new Chart($('#c2'),{type:'line',data:{labels:[],datasets:[{data:[],borderColor:G,backgroundColor:'rgba(46,204,113,.18)',fill:true,tension:.3,pointRadius:5,pointBackgroundColor:G}]},options:{...base,scales:scl,plugins:{legend:{display:false},tooltip:tip}}});
  C3=new Chart($('#c3'),{type:'doughnut',data:{labels:['مكتمل','غير مكتمل'],datasets:[{data:[0,1],backgroundColor:[G,'#2a3d36'],borderColor:'#132620',borderWidth:3}]},options:{...base,cutout:'64%',plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}}}}})}
 
 /* render */
@@ -187,7 +185,6 @@ function render(){const k=calc(),{dim,H,c,day}=k;
  $('#kpis').innerHTML=[['السنة / الشهر',S.y+' / '+MO[S.m-1],''],['نسبة الإنجاز',(k.p*100).toFixed(1)+'%','a'],['مكتمل',k.done,''],['غير مكتمل',k.total-k.done,''],['عدد العادات',H,''],['أيام الشهر',dim,'']]
   .map(x=>`<div class="card kpi ${x[2]}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('');
  if(C1){C1.data.labels=day.map((_,i)=>i+1);C1.data.datasets[0].data=day.map(v=>H?pc(v/H):0);C1.update();
-  C2.data.labels=k.wk.map((_,i)=>'الأسبوع '+(i+1));C2.data.datasets[0].data=k.wk.map(w=>pc(w.p));C2.update();
   C3.data.datasets[0].data=[k.done,Math.max(k.total-k.done,0)||(k.total?0:1)];C3.update()}
  $('#mid').textContent=pc(k.p)+'%';
  $('#tw').innerHTML='<tr><th>الأسبوع</th><th>مكتمل</th><th>الممكن</th><th>النسبة</th></tr>'+k.wk.map((w,i)=>`<tr><td>الأسبوع ${i+1}</td><td>${w.dn}</td><td>${w.pos}</td><td class="g">${pc(w.p)}%</td></tr>`).join('');
