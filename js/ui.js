@@ -1,0 +1,113 @@
+// Dashboard, habit cards, statistics, form and theme. Uses S, app, $, esc, modal from index.html.
+const I = { check:'M5 12l5 5L20 7', home:'M3 11l9-8 9 8v10h-6v-6H9v6H3z', list:'M9 6h12M9 12h12M9 18h12M4 6h0M4 12h0M4 18h0', chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  gear:'M12 9a3 3 0 100 6 3 3 0 000-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', book:'M4 5a3 3 0 013-2h13v16H7a3 3 0 00-3 2zM4 5v16', water:'M12 3s7 7 7 12a7 7 0 01-14 0c0-5 7-12 7-12z',
+  gym:'M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12', moon:'M20 14A8 8 0 1110 4a7 7 0 0010 10z', sun:'M12 7a5 5 0 100 10 5 5 0 000-10M12 1v2M12 21v2M1 12h2M21 12h2', heart:'M12 20S3 14 3 8a5 5 0 019-3 5 5 0 019 3c0 6-9 12-9 12z', code:'M8 7l-5 5 5 5M16 7l5 5-5 5', star:'M12 3l3 6 6 1-4.500 4 1 7-5.500-3-5.500 3 1-7L3 10l6-1z' };
+const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n] || I.check}"/></svg>`;
+const ICONS = ['check','book','water','gym','moon','sun','heart','code','star'];
+const CATS = ['عبادة','صحة','رياضة','تعلم','عمل','شخصي'];
+const COLORS = ['#10b981','#0ea5e9','#8b5cf6','#f59e0b','#ef4444','#ec4899'];
+const MSG = ['خطوة صغيرة كل يوم تصنع فرقاً كبيراً','الاستمرار أهم من الكمال','ابدأ بالأسهل ثم أكمل','يومك الحالي فرصة جديدة','قليل دائم خير من كثير منقطع'];
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const isDone = id => d => !!S.checks[d.getFullYear()+'-'+(d.getMonth()+1)]?.[id]?.includes(d.getDate());
+const due = (h, d) => (h.days || [0,1,2,3,4,5,6]).includes(d.getDay());
+const ago = n => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() - n, 12); };
+const datesOf = id => new Set(Object.entries(S.checks).flatMap(([mk, m]) => {
+  const [y, mo] = mk.split('-').map(Number); return (m[id] || []).map(d => dayKey(new Date(y, mo - 1, d)));
+}));
+const pct = ([done, total]) => total ? Math.round(done / total * 100) + '%' : '—';
+const safeColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : COLORS[0];
+const kpi = ([l, v]) => `<div class="card kpi"><small>${l}</small><b>${v}</b></div>`;
+const rate = d => { const all = S.habits.filter(h => due(h, d)), n = all.filter(h => isDone(h.id)(d)).length; return { n, total: all.length, p: all.length ? n / all.length : 0 }; };
+
+function card(h, manage) {
+  const on = isDone(h.id)(new Date()), id = esc(h.id);
+  return `<article class="card habit${on ? ' on' : ''}" style="--hc:${safeColor(h.color)}">
+  <span class="badge">${icon(h.icon)}</span>
+  <div class="info"><b>${esc(h.name)}</b>${h.description ? `<p class="sub">${esc(h.description)}</p>` : ''}
+  <div><span class="chip">${esc(h.category || 'عام')}</span><span class="chip">🔥 ${Core.streak(isDone(h.id), h.days)} متتالي</span></div></div>
+  <button class="tick" data-toggle="${id}" aria-pressed="${on}" aria-label="إنجاز ${esc(h.name)}">${icon('check')}</button>
+  ${manage ? `<div class="acts"><button class="btn" data-edit="${id}">تعديل</button><button class="btn d" data-del="${id}">حذف</button></div>` : ''}</article>`;
+}
+function renderStats() {
+  const rows = S.habits.map(h => ({ h, ...Core.habitStats(datesOf(h.id), h.days, h.createdAt) }));
+  const sum = k => rows.reduce((a, r) => [a[0] + r[k][0], a[1] + r[k][1]], [0, 0]);
+  const ranked = rows.filter(r => r.month[1]).sort((a, b) => b.month[0] / b.month[1] - a.month[0] / a.month[1]);
+  const name = r => r ? esc(r.h.name) : '—';
+  $('#summary').innerHTML = [['إجمالي الإنجازات', rows.reduce((a, r) => a + r.total, 0)], ['التزام 7 أيام', pct(sum('week'))], ['التزام 30 يوم', pct(sum('month'))],
+    ['أطول سلسلة لعادة', Math.max(0, ...rows.map(r => r.longest))], ['أفضل عادة', name(ranked[0])], ['الأصعب', name(ranked.length > 1 ? ranked.at(-1) : null)]].map(kpi).join('');
+  // whole weeks, Sunday on top, like GitHub
+  const span = 15 * 7 + new Date().getDay() + 1;
+  $('#heat').innerHTML = [...Array(span)].map((_, i) => { const d = ago(span - 1 - i), r = rate(d);
+    return `<i class="l${Math.ceil(r.p * 4)}" title="${dayKey(d)}: ${r.n}/${r.total}"></i>`; }).join('');
+  $('#per').innerHTML = '<tr><th>العادة</th><th>الحالي</th><th>الأطول</th><th>الأيام</th><th>7 أيام</th><th>30 يوم</th></tr>' +
+    rows.map(r => `<tr><td>${name(r)}</td><td>${r.current}</td><td>${r.longest}</td><td>${r.total}</td><td>${pct(r.week)}</td><td>${pct(r.month)}</td></tr>`).join('');
+}
+function ui() {
+  const now = new Date(), today = rate(now), p = Math.round(today.p * 100);
+  const streak = Core.streak(d => S.habits.some(h => due(h, d) && isDone(h.id)(d)), [...new Set(S.habits.flatMap(h => h.days || [0,1,2,3,4,5,6]))]);
+  $('#hi').textContent = now.getHours() < 12 ? 'صباح الخير 👋' : 'مساء الخير 👋';
+  $('#date').textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#msg').textContent = MSG[now.getDate() % MSG.length];
+  $('#today').innerHTML = `<div class="card hero"><div class="ring" style="--p:${p}"><b>${p}%</b></div><div><h2>تقدم اليوم</h2><p>${today.n} مكتمل · ${today.total - today.n} متبقي</p></div></div>` +
+    [['السلسلة الحالية', '🔥 ' + streak], ['كل العادات', S.habits.length]].map(kpi).join('');
+  $('#week').innerHTML = [...Array(7)].map((_, i) => { const d = ago(6 - i), v = Math.round(rate(d).p * 100);
+    return `<div title="${v}%"><small>${v}%</small><span><i style="height:${v}%"></i></span><small>${WD[d.getDay()]}</small></div>`; }).join('');
+  const sync = document.body.dataset.sync;
+  const empty = sync === 'syncing' ? '<div class="card skel"></div>'.repeat(3)
+    : sync === 'error' ? '<div class="card">تعذر تحميل بياناتك. <button class="btn" data-retry="1">إعادة المحاولة</button></div>'
+    : '<div class="card sub">لا توجد عادات هنا. ابدأ بإضافة عادة جديدة.</div>';
+  $('#cards').innerHTML = S.habits.filter(h => due(h, now)).map(h => card(h)).join('') || empty;
+  const cats = [...new Set(S.habits.map(h => h.category).filter(Boolean))], sel = $('#cat').value;
+  $('#cat').innerHTML = '<option value="">كل التصنيفات</option>' + cats.map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const q = $('#q').value.trim().toLowerCase(), by = $('#sort').value, cat = $('#cat').value;
+  const list = S.habits.filter(h => (!cat || h.category === cat) && (h.name + ' ' + (h.description || '')).toLowerCase().includes(q));
+  if (by === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (by === 'streak') list.sort((a, b) => Core.streak(isDone(b.id), b.days) - Core.streak(isDone(a.id), a.days));
+  $('#all').innerHTML = list.map(h => card(h, true)).join('') || empty;
+  renderStats();
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.className = 'show'; clearTimeout(el.t); el.t = setTimeout(() => el.className = '', 2200); }
+function habitForm(h) {
+  const pick = (name, values, cur, draw) => `<div class="pick">${values.map(v => `<label><input type="radio" name="${name}" value="${v}" ${v === cur ? 'checked' : ''}>${draw(v)}</label>`).join('')}</div>`;
+  const cats = [...new Set([...CATS, h?.category].filter(Boolean))];
+  modal(h ? 'تعديل العادة' : 'عادة جديدة', `<input id="fn" maxlength="60" placeholder="اسم العادة" value="${esc(h?.name || '')}">
+  <input id="fd" maxlength="140" placeholder="وصف (اختياري)" value="${esc(h?.description || '')}">
+  <select id="fc" aria-label="التصنيف"><option value="">عام</option>${cats.map(c => `<option ${c === h?.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+  <small>الأيقونة</small>${pick('ic', ICONS, ICONS.includes(h?.icon) ? h.icon : 'check', v => `<span>${icon(v)}</span>`)}
+  <small>اللون</small>${pick('col', [...new Set([...COLORS, safeColor(h?.color)])], safeColor(h?.color), v => `<span style="background:${v}"></span>`)}
+  <small>أيام التكرار</small>${`<div class="pick">${WD.map((n, i) => `<label><input type="checkbox" name="day" value="${i}" ${!h || due(h, { getDay: () => i }) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>`}`,
+  [{ t: 'حفظ', c: 'p', f: () => {
+    const name = $('#fn').value.trim(), days = [...document.querySelectorAll('[name=day]:checked')].map(x => +x.value);
+    if (!name || !days.length) { toast('اكتب الاسم واختر يوماً على الأقل'); return false; }
+    app.put('habits', { ...(h || { id: crypto.randomUUID(), order: Math.max(-1, ...S.habits.map(x => x.order || 0)) + 1, deleted: false, createdAt: new Date().toISOString() }), days, name,
+      description: $('#fd').value.trim(), category: $('#fc').value, icon: document.querySelector('[name=ic]:checked').value, color: document.querySelector('[name=col]:checked').value });
+    toast('تم الحفظ');
+  } }, { t: 'إلغاء' }]);
+}
+function show(view) {
+  ['dash', 'habits', 'stats', 'settings'].forEach(v => $('#v-' + v).hidden = v !== view);
+  document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
+  if (view === 'stats') { C1?.resize(); C3?.resize(); $('#heat').scrollLeft = -9999; }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { view, toggle, edit, del } = b.dataset, find = id => S.habits.find(h => h.id === id);
+  if (view) show(view);
+  if (b.dataset.retry) app.sync();
+  if (b.dataset.add) habitForm();
+  if (toggle) app.put('done', { habitId: toggle, day: dayKey(new Date()), done: !isDone(toggle)(new Date()) });
+  if (edit) habitForm(find(edit));
+  if (del) { const h = find(del); modal('حذف العادة', `<p>ستختفي «${esc(h.name)}» من كل أجهزتك.</p>`,
+    [{ t: 'حذف العادة', c: 'd', f: () => { app.put('habits', { ...h, deleted: true }); toast('تم الحذف'); } }, { t: 'إلغاء' }]); }
+  if (b.id === 'th') {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t; localStorage.setItem('habits-theme', t);
+    C1?.destroy(); C3?.destroy(); initCharts(); render();
+  }
+});
+document.addEventListener('input', e => { if (['q', 'cat', 'sort'].includes(e.target.id)) ui(); });
+addEventListener('DOMContentLoaded', () => {
+  const nav = { dash: 'home', habits: 'list', stats: 'chart', settings: 'gear' };
+  document.querySelectorAll('nav [data-view]').forEach(b => b.innerHTML = icon(nav[b.dataset.view]) + `<span>${b.textContent}</span>`);
+  show('dash');
+});
