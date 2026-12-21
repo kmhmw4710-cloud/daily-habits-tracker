@@ -40,7 +40,7 @@ alter table public.habits add column if not exists rev bigint not null default 1
   add column if not exists base_rev bigint not null default 0;
 alter table public.completions add column if not exists rev bigint not null default 1,
   add column if not exists base_rev bigint not null default 0;
-create or replace function public.bump_rev() returns trigger language plpgsql as $$
+create or replace function public.bump_rev() returns trigger language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then new.rev := 1;
   elsif new.base_rev is distinct from old.rev then return null;

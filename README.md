@@ -30,8 +30,8 @@ No environment variables. Never put a `service_role` / secret key in frontend co
 - [ ] Charts, PWA install, visual check on phone and desktop
 
 ## Known limitations
-- Kept conflicts have no screen yet.
+- Conflicts are resolved in the sync panel (tap the status pill); they are stored per device, last 50.
 - After the migration the old app can no longer update existing rows, so deploy right away.
 - An old cache on a second device may bring back habits or checks removed in the old version.
 - Changing a habit's days recalculates its past statistics.
-- Offline start needs one earlier online visit.
+- Offline start needs one earlier online visit that finished installing the service worker.
