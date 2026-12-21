@@ -38,3 +38,26 @@ test('stats: longest streak, weekly consistency, today not counted as missed', (
   const r = C.habitStats(dates, undefined, null, new Date(2026, 11, 21));
   assert.deepEqual([r.current, r.longest, r.total, r.week], [2, 3, 5, [2, 6]]);
 });
+test('conflict: keep mine re-queues on the new revision, keep cloud drops it', () => {
+  for (const mine of [true, false]) {
+    const s = C.emptyState();
+    C.put(s, 'habits', { id: 'a', name: 'mine' });
+    C.receive(s, 'habits', { id: 'a', name: 'cloud', rev: 3, updatedAt: 1 });
+    C.resolve(s, C.conflictId(s.conflicts[0]), mine);
+    assert.equal(s.habits.a.name, mine ? 'mine' : 'cloud');
+    assert.equal(s.outbox['habits:a']?.row.rev, mine ? 3 : undefined);
+    assert.equal(s.conflicts.length, 0);
+  }
+});
+test('missing fields equal to defaults are not a conflict', () => {
+  const s = C.emptyState();
+  C.put(s, 'habits', { id: 'a', name: 'x' });
+  C.receive(s, 'habits', { id: 'a', name: 'x', order: 0, description: '', category: '', color: '#10b981', icon: 'check', days: [0,1,2,3,4,5,6], rev: 1 });
+  assert.equal(s.conflicts, undefined);
+});
+test('future ticks and days before creation do not count', () => {
+  const r = C.habitStats(new Set(['2026-12-20', '2026-12-30']), undefined, null, new Date(2026, 11, 21));
+  assert.equal(r.total, 1);
+  assert.equal(C.existed({ createdAt: '2026-12-10T12:00:00' }, '2026-12-01', false), false);
+  assert.equal(C.existed({ createdAt: '2026-12-10T12:00:00' }, '2026-12-01', true), true);
+});

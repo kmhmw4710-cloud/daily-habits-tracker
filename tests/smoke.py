@@ -15,6 +15,8 @@ with sync_playwright() as p:
         assert pg.locator('#all .habit').count()==11
         pg.reload(); assert pg.locator('#cards .habit').count()==11
         pg.click('[data-view=stats]'); assert pg.locator('#per tr').count()==12 and pg.locator('#heat i').count()>=106
+        pg.evaluate("()=>{const s=JSON.parse(localStorage['habits-v2:guest']);s.conflicts=[{type:'habits',at:1,lost:{...s.habits['1'],name:'MINE'}}];localStorage['habits-v2:guest']=JSON.stringify(s)}")
+        pg.reload(); pg.click('#st'); pg.click('[data-mine]'); pg.keyboard.press('Escape'); assert 'MINE' in pg.inner_text('#cards')
         over=[]
         for v in ('dash','habits','stats','settings'):
             pg.click(f'[data-view={v}]'); over.append(pg.evaluate('document.documentElement.scrollWidth-innerWidth'))
