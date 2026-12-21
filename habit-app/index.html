@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عاداتي | جدول العادات اليومية</title>
+<meta name="description" content="جدول العادات اليومية">
+<meta name="theme-color" content="#047857">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="عاداتي">
+<script src="config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/ui.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="stylesheet" href="css/style.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("habits-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+</head>
+<body>
+<div class="shell">
+<nav aria-label="التنقل"><b class="logo">عاداتي</b>
+<button data-view="dash">الرئيسية</button><button data-view="habits">عاداتي</button><button data-view="stats">الإحصائيات</button><button data-view="settings">الإعدادات</button></nav>
+<main>
+<div class="status" id="st" role="status"></div>
+<section id="v-dash"><header class="bar"><div><h1 id="hi"></h1><p id="date" class="sub"></p><p id="msg"></p></div><button class="btn p" data-add="1">+ أضف عادة</button></header>
+<div class="kpis" id="today"></div><div class="card"><h2>آخر 7 أيام</h2><div id="week" class="week"></div></div>
+<h2>عادات اليوم</h2><div id="cards" class="grid"></div></section>
+<section id="v-habits" hidden><header class="bar"><h1>عاداتي</h1><button class="btn p" id="ad">+ عادة جديدة</button></header>
+<div class="bar"><input id="q" type="search" placeholder="ابحث…" aria-label="بحث"><select id="cat" aria-label="التصنيف"></select>
+<select id="sort" aria-label="الترتيب"><option value="order">الترتيب الأصلي</option><option value="name">الاسم</option><option value="streak">الأطول استمراراً</option></select></div>
+<div id="all" class="grid"></div></section>
+<section id="v-stats" hidden><header class="bar"><h1>الإحصائيات</h1><div class="bar"><select id="mo" aria-label="الشهر"></select><button class="btn" id="ym" aria-label="السنة السابقة">−</button><input id="yi" type="number" aria-label="السنة"><button class="btn" id="yp" aria-label="السنة التالية">+</button></div></header>
+<div class="kpis" id="summary"></div>
+<div class="card"><h2>النشاط خلال 16 أسبوعاً</h2><div id="heat"></div></div>
+<div class="card tw"><table id="per"></table></div>
+<h2>تفاصيل الشهر</h2><div class="kpis" id="kpis"></div>
+<section class="charts">
+ <div class="card"><h2>التقدم اليومي</h2><div class="cv"><canvas id="c1"></canvas></div></div>
+ <div class="card"><h2>التقدم الشهري</h2><div class="cv"><canvas id="c3"></canvas><div class="mid" id="mid"></div></div></div>
+</section>
+<section class="sums">
+ <div class="card"><h2>ملخص الأسابيع</h2><table id="tw"></table></div>
+ <div class="card"><h2>ملخص الشهر</h2><table id="tm"></table></div>
+</section>
+<div class="card tw"><table id="trk"></table></div></section>
+<section id="v-settings" hidden><h1>الإعدادات</h1><div class="card bar"><button class="btn" id="th">تبديل المظهر</button><button class="btn" id="bk">نسخ احتياطي</button><button class="btn d" id="rs">تصفير الشهر المعروض</button><button class="btn" id="lo" hidden>خروج</button></div></section>
+</main></div>
+<div id="toast" role="status"></div>
+<div id="modal" hidden></div>
+<script>
+const $=s=>document.querySelector(s);
+const MO=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const WD=['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'];
+const DEF=['الفجر جماعة','ورد القرآن','أذكار الصباح والمساء','شرب 2.5 لتر ماء','الذهاب للجيم / تمرين','قراءة 20 دقيقة','3000 سعرة حرارية','النوم الساعة 11 مساءً','تعلم مهارة جديدة','تنظيم مهام اليوم'];
+const KEY='habit-tracker-v1',G='#10b981';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pc=v=>Math.round(v*100);
+let now=new Date();
+let S={habits:[],checks:{},y:now.getFullYear(),m:now.getMonth()+1},app;
+const CFG=window.APP_CONFIG||{};
+const SB=window.supabase&&CFG.SUPABASE_URL?supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY):null;
+const setSt=t=>{$('#st').textContent=t};
+const STATUS={local:'حفظ على هذا الجهاز فقط',offline:'⚠ غير متصل، التعديلات محفوظة وستُرفع لاحقاً',syncing:'↻ جارٍ المزامنة…',synced:'☁ متزامن',error:'⚠ تعذرت المزامنة، ستتم إعادة المحاولة'};
+const ERR={'Invalid login credentials':'البريد أو كلمة المرور غير صحيحة','Email not confirmed':'أكّد البريد الإلكتروني أولاً','User already registered':'هذا البريد مسجل بالفعل'};
+function loginModal(){modal('تسجيل الدخول',`<input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="email"><input id="pw" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)" autocomplete="current-password"><div class="err" id="er" role="alert"></div>`,
+ [{t:'دخول',c:'p',f:()=>{auth('in');return false}},{t:'حساب جديد',f:()=>{auth('up');return false}},{t:'نسيت كلمة المرور',f:()=>{auth('reset');return false}},{t:'بدون حساب'}])}
+async function auth(mode){const email=$('#em').value.trim(),password=$('#pw').value,er=$('#er'),say=t=>er.textContent=t;say('');
+ try{const {data,error}=mode==='reset'?await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin})
+   :mode==='up'?await SB.auth.signUp({email,password}):await SB.auth.signInWithPassword({email,password});
+  if(error)return say(ERR[error.message]||error.message);
+  if(mode==='reset')return say('أرسلنا رابط إعادة التعيين إلى بريدك');
+  if(!data.session)return say('أكّد البريد من الرسالة ثم سجّل الدخول');
+  close();enter(data.user.id)}catch(e){say('تعذر الاتصال، حاول مرة أخرى')}}
+function newPassword(){modal('كلمة مرور جديدة','<input id="np" type="password" autocomplete="new-password"><div class="err" id="er"></div>',
+ [{t:'حفظ',c:'p',f:()=>{SB.auth.updateUser({password:$('#np').value}).then(({error})=>error?$('#er').textContent=error.message:close());return false}}])}
+function enter(uid){$('#lo').hidden=!uid;app.open(uid)}
+async function init(){
+ app=Sync.create({sb:SB,storage:localStorage,onStatus:t=>{setSt(STATUS[t]);document.body.dataset.sync=t;if(!S.habits.length)ui()},onChange:v=>{Object.assign(S,v);render()}});
+ if(SB)SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(newPassword)});
+ let session=null;try{session=SB&&(await SB.auth.getSession()).data.session}catch(e){}
+ // offline with an expired or unloadable session: keep using this user's cache
+ const uid=session?.user.id||(!SB||!navigator.onLine?localStorage.getItem('habits-v2:lastUid'):null);
+ enter(uid);if(SB&&!uid)loginModal()}
+$('#lo').onclick=async()=>{const id=app.close();try{await SB?.auth.signOut({scope:'local'})}catch(e){}app.forget(id);location.reload()};
+function go(){render()}
+
+/* modal (no alert/confirm in published pages) */
+function close(){$('#modal').hidden=true}
+function modal(title,html,btns){const m=$('#modal');
+ m.innerHTML=`<div class="box" role="dialog" aria-modal="true"><h3>${title}</h3>${html}<div class="row">${btns.map((b,i)=>`<button class="btn ${b.c||''}" data-i="${i}">${b.t}</button>`).join('')}</div></div>`;
+ m.hidden=false;
+ m.onclick=e=>{if(e.target===m)return close();const b=e.target.closest('[data-i]');if(b){const f=btns[b.dataset.i].f;if(!f||f()!==false)close()}};
+ m.onkeydown=e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&e.target.tagName==='INPUT')m.querySelector('.p')?.click()};
+ setTimeout(()=>m.querySelector('input,textarea')?.focus(),30)}
+function askText(title,val,cb){modal(title,`<input id="mi" value="${esc(val)}" maxlength="60" placeholder="اسم العادة">`,[{t:'حفظ',c:'p',f:()=>{const v=$('#mi').value.trim();if(!v)return false;cb(v)}},{t:'إلغاء'}])}
+function ask(msg,ok,cb){modal('تأكيد',`<div>${msg}</div>`,[{t:ok,c:'p',f:cb},{t:'إلغاء'}])}
+
+/* calculations */
+function calc(){const dim=new Date(S.y,S.m,0).getDate(),H=S.habits.length,mk=S.y+'-'+S.m,c=S.checks[mk]||{};
+ const day=Array(dim).fill(0),dayDue=day.map((_,i)=>S.habits.filter(h=>due(h,new Date(S.y,S.m-1,i+1))).length);
+ S.habits.forEach(h=>(c[h.id]||[]).forEach(d=>{if(d>=1&&d<=dim&&due(h,new Date(S.y,S.m-1,d)))day[d-1]++}));
+ const done=day.reduce((a,b)=>a+b,0),total=dayDue.reduce((a,b)=>a+b,0);
+ const wk=[0,1,2,3,4].map(w=>{const ds=day.slice(w*7,w*7+7),dn=ds.reduce((a,b)=>a+b,0),pos=dayDue.slice(w*7,w*7+7).reduce((a,b)=>a+b,0);return{dn,pos,p:pos?dn/pos:0}});
+ return{dim,H,c,day,dayDue,done,total,wk,p:total?done/total:0}}
+
+/* charts */
+const base={responsive:true,maintainAspectRatio:false,animation:{duration:250},rtl:true,plugins:{legend:{display:false}}};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const scl={x:{reverse:true,grid:{display:false}},y:{position:'right',min:0,max:100,ticks:{callback:v=>v+'%',stepSize:25},grid:{color:'#1f3a30'}}};
+let C1,C3;
+function initCharts(){if(!window.Chart)return;
+ Chart.defaults.color=css('--mu');scl.y.grid.color=css('--line');Chart.defaults.font.family='Readex Pro, Tahoma, sans-serif';
+ const tip={callbacks:{label:x=>x.parsed.y+'%'}};
+ C1=new Chart($('#c1'),{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:G,borderRadius:4}]},options:{...base,scales:scl,plugins:{legend:{display:false},tooltip:tip}}});
+ C3=new Chart($('#c3'),{type:'doughnut',data:{labels:['مكتمل','غير مكتمل'],datasets:[{data:[0,1],backgroundColor:[G,css('--line')],borderColor:css('--card'),borderWidth:3}]},options:{...base,cutout:'64%',plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}}}}})}
+
+/* render */
+function render(){const k=calc(),{dim,H,c,day,dayDue}=k,rate=(v,i)=>dayDue[i]?pc(v/dayDue[i]):0;
+ $('#mo').value=S.m;$('#yi').value=S.y;
+ $('#kpis').innerHTML=[['السنة / الشهر',S.y+' / '+MO[S.m-1],''],['نسبة الإنجاز',(k.p*100).toFixed(1)+'%','a'],['مكتمل',k.done,''],['غير مكتمل',k.total-k.done,''],['عدد العادات',H,''],['أيام الشهر',dim,'']]
+  .map(x=>`<div class="card kpi ${x[2]}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('');
+ if(C1){C1.data.labels=day.map((_,i)=>i+1);C1.data.datasets[0].data=day.map(rate);C1.update();
+  C3.data.datasets[0].data=[k.done,Math.max(k.total-k.done,0)||(k.total?0:1)];C3.update()}
+ $('#mid').textContent=pc(k.p)+'%';
+ $('#tw').innerHTML='<tr><th>الأسبوع</th><th>مكتمل</th><th>الممكن</th><th>النسبة</th></tr>'+k.wk.map((w,i)=>`<tr><td>الأسبوع ${i+1}</td><td>${w.dn}</td><td>${w.pos}</td><td class="g">${pc(w.p)}%</td></tr>`).join('');
+ $('#tm').innerHTML=`<tr><th>البند</th><th>القيمة</th></tr><tr><td>مكتمل</td><td>${k.done}</td></tr><tr><td>غير مكتمل</td><td>${k.total-k.done}</td></tr><tr><td>النسبة</td><td class="g">${pc(k.p)}%</td></tr>`;
+ const days=[...Array(dim)].map((_,i)=>i+1),td=now.getFullYear()===S.y&&now.getMonth()+1===S.m?now.getDate():0;
+ let wkh='';for(let w=0;w<5;w++){const n=Math.min(7,dim-w*7);if(n>0)wkh+=`<th colspan="${n}" class="wk">الأسبوع ${w+1}</th>`}
+ const cls=d=>d===td?' today':'';
+ let h=`<tr><th class="hn" rowspan="3">العادات اليومية</th>${wkh}<th rowspan="3" class="tot">مكتمل</th><th rowspan="3">%</th></tr>`;
+ h+='<tr>'+days.map(d=>`<th class="wd${cls(d)}">${WD[new Date(S.y,S.m-1,d).getDay()]}</th>`).join('')+'</tr>';
+ h+='<tr>'+days.map(d=>`<th class="${cls(d).trim()}">${d}</th>`).join('')+'</tr>';
+ S.habits.forEach((hb,i)=>{const set=new Set(c[hb.id]||[]),sd=days.filter(d=>due(hb,new Date(S.y,S.m-1,d))),n=sd.filter(d=>set.has(d)).length;
+  h+=`<tr><td class="hn"><span class="ix">${i+1}</span>${esc(hb.name)}<span class="act"><button data-e="${esc(hb.id)}" title="تعديل">✎</button><button data-x="${esc(hb.id)}" title="حذف">✕</button></span></td>`+
+   days.map(d=>`<td class="${cls(d).trim()}"><button class="ck${set.has(d)?' on':''}" data-h="${esc(hb.id)}" data-d="${d}" ${set.has(d)||sd.includes(d)?'':'disabled'} aria-label="${esc(hb.name)} ${d}">✔</button></td>`).join('')+
+   `<td class="tot">${n} / ${sd.length}</td><td class="g">${(sd.length?pc(n/sd.length):0)}%</td></tr>`});
+ h+=`<tr><th class="hn">عدد المكتمل</th>${day.map(v=>`<td>${v}</td>`).join('')}<td colspan="2"></td></tr>`;
+ h+=`<tr><th class="hn">نسبة اليوم</th>${day.map((v,i)=>`<td class="g">${rate(v,i)}%</td>`).join('')}<td colspan="2"></td></tr>`;
+ $('#trk').innerHTML=h;ui()}
+
+/* events */
+$('#trk').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.h){const day=`${S.y}-${String(S.m).padStart(2,'0')}-${String(b.dataset.d).padStart(2,'0')}`;
+  app.put('done',{habitId:b.dataset.h,day,done:!b.classList.contains('on')})}
+ else if(b.dataset.e)habitForm(S.habits.find(x=>x.id==b.dataset.e));
+ else if(b.dataset.x){const hb=S.habits.find(x=>x.id==b.dataset.x);
+  ask(`حذف العادة «${esc(hb.name)}» وكل سجلاتها؟`,'حذف',()=>{app.put('habits',{...hb,deleted:true})})}};
+$('#ad').onclick=()=>habitForm();
+$('#mo').innerHTML=MO.map((n,i)=>`<option value="${i+1}">${n}</option>`).join('');
+$('#mo').onchange=e=>{S.m=+e.target.value;go()};
+const setY=y=>{if(y>=1970&&y<=2100)S.y=y;go()};
+$('#yp').onclick=()=>setY(S.y+1);$('#ym').onclick=()=>setY(S.y-1);$('#yi').onchange=e=>setY(+e.target.value||S.y);
+$('#rs').onclick=()=>ask(`مسح كل علامات ✔ لشهر ${MO[S.m-1]} ${S.y}؟ لا يمكن التراجع.`,'نعم، صفّر',()=>{app.clearMonth(S.y,S.m)});
+$('#bk').onclick=()=>{modal('نسخ احتياطي',`<div class="sub">انسخ النص واحفظه في مكان آمن. للاستعادة الصق النص هنا واضغط استيراد.</div><textarea id="bt" spellcheck="false">${esc(JSON.stringify(S))}</textarea><div class="err" id="er"></div>`,
+ [{t:'نسخ',c:'p',f:()=>{const t=$('#bt');t.select();try{navigator.clipboard.writeText(t.value)}catch(x){}try{document.execCommand('copy')}catch(x){}$('#er').style.color=G;$('#er').textContent='تم النسخ';return false}},
+  {t:'استيراد',f:()=>{let o;try{o=JSON.parse($('#bt').value)}catch(x){}
+   if(!o||!Array.isArray(o.habits)||typeof o.checks!=='object'||!o.checks){$('#er').style.color='#ff8a80';$('#er').textContent='النص غير صالح';return false}
+   ask('استبدال كل البيانات الحالية بالنسخة المستوردة؟','استبدال',()=>{
+    app.replaceAll(o);S.y=+o.y||S.y;S.m=Math.min(12,Math.max(1,+o.m||S.m));go()});return false}},
+  {t:'إغلاق'}])};
+initCharts();init();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
