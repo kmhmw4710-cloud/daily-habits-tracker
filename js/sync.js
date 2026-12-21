@@ -17,7 +17,7 @@
   const TABLES = [['habits', 'habits', ['id']], ['done', 'completions', ['habit_id', 'day']]]; // habits first (foreign key)
 
   function create({ sb, storage, onChange, onStatus, env = root }) {
-    let uid = null, state = C.emptyState(), running = false, again = false, timer, wait = 2000, channel, abort, gen = 0;
+    let uid = null, state = C.emptyState(), running = false, again = false, timer, wait = 2000, channel, abort, gen = 0, lastError = '';
     const read = k => { try { return JSON.parse(storage.getItem(k)); } catch { return null; } };
     const load = id => read(P + (id || 'guest'));
     const save = () => storage.setItem(P + (uid || 'guest'), JSON.stringify(state));
@@ -73,10 +73,11 @@
         if (g === gen) {
           if (!state.imported) { firstImport(); again = true; }
           if (Object.keys(state.outbox).length) again = true;
+          state.lastSync = Date.now(); lastError = '';
           changed(); wait = 2000; onStatus('synced');
         }
       } catch (e) {
-        console.error(e);
+        console.error(e); lastError = String(e?.message || e);
         if (g === gen) { onStatus('error'); later(wait); wait = Math.min(wait * 2, 60000); }
       }
       running = false;
@@ -132,7 +133,9 @@
       }
       changed(); later();
     }
-    return { open, close, forget, put, clearMonth, replaceAll, sync };
+    const info = () => ({ pending: uid ? Object.keys(state.outbox).length : 0, conflicts: state.conflicts || [], lastSync: state.lastSync, lastError, habits: state.habits });
+    function resolve(id, mine) { if (C.resolve(state, id, mine)) { changed(); later(); } }
+    return { info, resolve, open, close, forget, put, clearMonth, replaceAll, sync };
   }
   const api = { create };
   typeof module === 'object' ? module.exports = api : root.Sync = api;

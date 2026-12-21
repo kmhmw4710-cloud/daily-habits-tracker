@@ -12,7 +12,7 @@
     state.outbox[type + ':' + key] = { type, row };
     return row;
   }
-  const content = r => JSON.stringify([r.name, r.order, r.description, r.category, r.color, r.icon, r.days, r.done, !!r.deleted]);
+  const content = r => JSON.stringify([r.name, r.order || 0, r.description || '', r.category || '', r.color || '#10b981', r.icon || 'check', r.days || [0,1,2,3,4,5,6], r.done, !!r.deleted]);
   // cloud row arriving. A pending edit survives unless the server moved past the revision it was based on.
   function receive(state, type, rec) {
     const key = keyOf(type, rec), id = type + ':' + key, pending = state.outbox[id];
@@ -32,6 +32,17 @@
     for (const r of [state[type][key], state.outbox[type + ':' + key]?.row]) if (r) r.rev = rev;
     ack(state, type, sent);
   }
+  const conflictId = c => c.at + ':' + keyOf(c.type, c.lost);
+  // mine = true re-applies the kept edit on top of the current cloud revision
+  function resolve(state, id, mine) {
+    const i = (state.conflicts || []).findIndex(c => conflictId(c) === id);
+    if (i < 0) return false;
+    const [c] = state.conflicts.splice(i, 1);
+    if (mine) put(state, c.type, c.lost);
+    return true;
+  }
+  // a habit counts on a past day only if it already existed, or was done that day
+  const existed = (h, day, done) => done || !h.createdAt || iso(new Date(h.createdAt)) <= day;
   // upload succeeded: keep the entry if the user edited again meanwhile
   function ack(state, type, sent) {
     const id = type + ':' + keyOf(type, sent);
@@ -104,7 +115,7 @@
     const end = noon(today), first = [...dates].sort()[0];
     let start = createdAt ? noon(new Date(createdAt)) : end;
     if (first && first < iso(start)) start = new Date(first + 'T12:00');
-    const out = { current: streak(d => dates.has(iso(d)), days, today), longest: 0, total: dates.size, week: [0, 0], month: [0, 0] };
+    const out = { current: streak(d => dates.has(iso(d)), days, today), longest: 0, total: [...dates].filter(x => x <= iso(end)).length, week: [0, 0], month: [0, 0] };
     let run = 0;
     for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       if (!days.includes(d.getDay())) continue;
@@ -118,6 +129,6 @@
     }
     return out;
   }
-  const api = { habitStats, streak, DEFAULTS, emptyState, put, receive, ack, importLegacy, view, accept };
+  const api = { habitStats, streak, DEFAULTS, emptyState, put, receive, ack, importLegacy, view, accept, resolve, conflictId, existed };
   typeof module === 'object' ? module.exports = api : root.Core = api;
 })(this);

@@ -17,14 +17,15 @@ const datesOf = id => new Set(Object.entries(S.checks).flatMap(([mk, m]) => {
 const pct = ([done, total]) => total ? Math.round(done / total * 100) + '%' : '—';
 const safeColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : COLORS[0];
 const kpi = ([l, v]) => `<div class="card kpi"><small>${l}</small><b>${v}</b></div>`;
-const rate = d => { const all = S.habits.filter(h => due(h, d)), n = all.filter(h => isDone(h.id)(d)).length; return { n, total: all.length, p: all.length ? n / all.length : 0 }; };
+const rate = d => { const all = S.habits.filter(h => due(h, d) && Core.existed(h, dayKey(d), isDone(h.id)(d))), n = all.filter(h => isDone(h.id)(d)).length; return { n, total: all.length, p: all.length ? n / all.length : 0 }; };
 
 function card(h, manage) {
   const on = isDone(h.id)(new Date()), id = esc(h.id);
   return `<article class="card habit${on ? ' on' : ''}" style="--hc:${safeColor(h.color)}">
   <span class="badge">${icon(h.icon)}</span>
   <div class="info"><b>${esc(h.name)}</b>${h.description ? `<p class="sub">${esc(h.description)}</p>` : ''}
-  <div><span class="chip">${esc(h.category || 'عام')}</span><span class="chip">🔥 ${Core.streak(isDone(h.id), h.days)} متتالي</span></div></div>
+  <div><span class="chip">${esc(h.category || 'عام')}</span><span class="chip">🔥 ${Core.streak(isDone(h.id), h.days)} متتالي</span></div>
+  <div class="dots" role="img" aria-label="آخر 7 أيام">${[6,5,4,3,2,1,0].map(n => `<i class="${isDone(h.id)(ago(n)) ? 'y' : due(h, ago(n)) ? '' : 'off'}" title="${dayKey(ago(n))}"></i>`).join('')}</div></div>
   <button class="tick" data-toggle="${id}" aria-pressed="${on}" aria-label="إنجاز ${esc(h.name)}">${icon('check')}</button>
   ${manage ? `<div class="acts"><button class="btn" data-edit="${id}">تعديل</button><button class="btn d" data-del="${id}">حذف</button></div>` : ''}</article>`;
 }
@@ -52,6 +53,11 @@ function ui() {
     [['السلسلة الحالية', '🔥 ' + streak], ['كل العادات', S.habits.length]].map(kpi).join('');
   $('#week').innerHTML = [...Array(7)].map((_, i) => { const d = ago(6 - i), v = Math.round(rate(d).p * 100);
     return `<div title="${v}%"><small>${v}%</small><span><i style="height:${v}%"></i></span><small>${WD[d.getDay()]}</small></div>`; }).join('');
+  $('#bycat').innerHTML = [...new Set(S.habits.filter(h => due(h, now)).map(h => h.category || 'عام'))].map(c => {
+    const all = S.habits.filter(h => due(h, now) && (h.category || 'عام') === c), n = all.filter(h => isDone(h.id)(now)).length;
+    return `<div class="catrow"><span>${esc(c)}</span><progress max="${all.length}" value="${n}" aria-label="${esc(c)}"></progress><small>${n}/${all.length}</small></div>`;
+  }).join('') || '<p class="sub">لا توجد عادات مطلوبة اليوم.</p>';
+  syncBadge();
   const sync = document.body.dataset.sync;
   const empty = sync === 'syncing' ? '<div class="card skel"></div>'.repeat(3)
     : sync === 'error' ? '<div class="card">تعذر تحميل بياناتك. <button class="btn" data-retry="1">إعادة المحاولة</button></div>'
@@ -65,6 +71,24 @@ function ui() {
   if (by === 'streak') list.sort((a, b) => Core.streak(isDone(b.id), b.days) - Core.streak(isDone(a.id), a.days));
   $('#all').innerHTML = list.map(h => card(h, true)).join('') || empty;
   renderStats();
+}
+function syncBadge() {
+  const i = app.info(), t = STATUS[document.body.dataset.sync] || '';
+  $('#st').textContent = t + (i.pending && document.body.dataset.sync !== 'local' ? ` · ${i.pending} معلّق` : '') + (i.conflicts.length ? ` · ⚠ ${i.conflicts.length} تعارض` : '');
+}
+function syncPanel() {
+  const i = app.info();
+  const show = (type, r) => !r ? '—' : type === 'done' ? (r.done ? 'مكتمل' : 'غير مكتمل')
+    : esc([r.deleted ? '(محذوفة)' : '', r.name, r.description, r.category, `${(r.days || [0,1,2,3,4,5,6]).map(d => WD[d]).join('، ')}`].filter(Boolean).join(' · '));
+  const items = i.conflicts.map(c => {
+    const id = esc(Core.conflictId(c)), r = c.lost, cur = c.type === 'habits' ? i.habits[r.id] : { done: isDone(r.habitId)(new Date(r.day + 'T12:00')) };
+    return `<div class="conflict"><b>${c.type === 'habits' ? 'عادة' : `${esc(i.habits[r.habitId]?.name || '')} · ${esc(r.day)}`}</b>
+    <p>تعديلك: ${show(c.type, r)}</p><p>المحفوظ في السحابة: ${show(c.type, cur)}</p>
+    <div class="row"><button class="btn p" data-res="${id}" data-mine="1">استخدم تعديلي</button><button class="btn" data-res="${id}">أبقِ نسخة السحابة</button></div></div>`;
+  }).join('') || '<p class="sub">لا توجد تعارضات.</p>';
+  modal('تفاصيل المزامنة', `<p>تغييرات معلقة: <b>${i.pending}</b></p><p>آخر مزامنة ناجحة: <b>${i.lastSync ? new Date(i.lastSync).toLocaleString('ar-EG') : 'لم تتم بعد'}</b></p>
+  ${i.lastError ? `<p class="err" dir="auto">آخر خطأ: ${esc(i.lastError)}</p>` : ''}${items}`,
+  [{ t: 'مزامنة الآن', c: 'p', f: () => { app.sync(); } }, { t: 'إغلاق' }]);
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.className = 'show'; clearTimeout(el.t); el.t = setTimeout(() => el.className = '', 2200); }
 function habitForm(h) {
@@ -94,6 +118,8 @@ document.addEventListener('click', e => {
   const { view, toggle, edit, del } = b.dataset, find = id => S.habits.find(h => h.id === id);
   if (view) show(view);
   if (b.dataset.retry) app.sync();
+  if (b.id === 'st' || b.dataset.sync) syncPanel();
+  if (b.dataset.res) { app.resolve(b.dataset.res, !!b.dataset.mine); syncPanel(); }
   if (b.dataset.add) habitForm();
   if (toggle) app.put('done', { habitId: toggle, day: dayKey(new Date()), done: !isDone(toggle)(new Date()) });
   if (edit) habitForm(find(edit));
@@ -106,6 +132,10 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => { if (['q', 'cat', 'sort'].includes(e.target.id)) ui(); });
+// Escape must work even when a re-rendered dialog has lost focus
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) close(); });
+// a tab left open overnight must move to the new day
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 addEventListener('DOMContentLoaded', () => {
   const nav = { dash: 'home', habits: 'list', stats: 'chart', settings: 'gear' };
   document.querySelectorAll('nav [data-view]').forEach(b => b.innerHTML = icon(nav[b.dataset.view]) + `<span>${b.textContent}</span>`);
