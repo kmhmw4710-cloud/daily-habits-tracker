@@ -14,8 +14,15 @@ create table if not exists public.months (
 );
 alter table public.habits enable row level security;
 alter table public.months enable row level security;
+drop policy if exists "own habits" on public.habits;
 create policy "own habits" on public.habits for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "own months" on public.months;
 create policy "own months" on public.months for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
-alter publication supabase_realtime add table public.habits, public.months;
+do $$ declare t text; begin
+  foreach t in array array['habits','months'] loop
+    if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=t)
+    then execute format('alter publication supabase_realtime add table public.%I', t); end if;
+  end loop;
+end $$;
