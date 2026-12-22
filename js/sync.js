@@ -152,7 +152,53 @@
     }
     const info = () => ({ pending: uid ? Object.keys(state.outbox).length : 0, conflicts: state.conflicts || [], lastSync: state.lastSync, lastError, habits: state.habits });
     function resolve(id, mine) { if (C.resolve(state, id, mine)) { changed(); later(); } }
-    return { info, resolve, open, close, forget, put, clearMonth, replaceAll, sync };
+    // ---- auth: the only place that talks to sb.auth about the session ----
+    const PROFILE = P + 'profile';
+    let onUser = () => {};
+    function setUser(u) {
+      const user = u && { id: u.id, email: u.email, name: u.user_metadata?.full_name || '', avatar: u.user_metadata?.avatar_url || '' };
+      if (user) storage.setItem(PROFILE, JSON.stringify(user));
+      onUser(user || null);
+    }
+    async function start(callbacks) {
+      onUser = callbacks.user || onUser;
+      sb?.auth.onAuthStateChange((event, session) => setTimeout(() => { // deferred: supabase-js holds a lock here
+        if (event === 'PASSWORD_RECOVERY') callbacks.recovery?.();
+        if (event === 'INITIAL_SESSION') return;
+        if (session?.user) {
+          if (session.user.id !== uid) open(session.user.id); else later(0);
+          setUser(session.user);
+        } else if (event === 'SIGNED_OUT' && uid) { open(null); setUser(null); }
+      }, 0));
+      let session = null;
+      try { session = sb && (await sb.auth.getSession()).data.session; } catch (e) { console.error(e); }
+      // offline with an expired or unloadable session: keep using this user's cache
+      const cached = !session && (!sb || env.navigator?.onLine === false) ? storage.getItem(P + 'lastUid') : null;
+      const id = session?.user.id || cached || null;
+      if (session) setUser(session.user); else onUser(cached ? read(PROFILE) || { id: cached, email: '' } : null);
+      open(id);
+      return id;
+    }
+    // returns null when the browser is about to leave for Google, otherwise an error code or message
+    async function signInGoogle(redirectTo = env.location.origin) {
+      if (env.navigator?.onLine === false) return 'offline';
+      if (!sb) return 'unavailable';
+      try {
+        const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+        return error ? error.message : null;
+      } catch (e) { return e.message; }
+    }
+    async function signOut() {
+      const id = close();
+      let failed = !sb;
+      try { failed = failed || !!(await sb.auth.signOut({ scope: 'local' })).error; } catch { failed = true; }
+      // offline, supabase-js keeps the session: remove it so logout really logs out
+      const key = sb?.auth.storageKey;
+      if (failed && key) storage.removeItem(key);
+      storage.removeItem(PROFILE);
+      forget(id);
+    }
+    return { start, signInGoogle, signOut, info, resolve, open, close, forget, put, clearMonth, replaceAll, sync };
   }
   const api = { create };
   typeof module === 'object' ? module.exports = api : root.Sync = api;

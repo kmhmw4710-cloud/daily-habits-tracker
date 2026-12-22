@@ -85,6 +85,32 @@ function ui() {
   $('#all').innerHTML = list.map(h => card(h, true)).join('') || empty;
   renderStats();
 }
+const AUTH_ERR = { offline: 'لا يوجد اتصال بالإنترنت', unavailable: 'خدمة تسجيل الدخول غير متاحة الآن' };
+function renderAccount(user) {
+  const box = $('#account');
+  if (!user) {
+    box.innerHTML = '<p class="sub">بياناتك محفوظة على هذا الجهاز فقط.</p><button class="btn p" data-login="1">تسجيل الدخول</button>';
+    return;
+  }
+  const initial = esc((user.name || user.email || '؟')[0].toUpperCase());
+  box.innerHTML = `<div class="who"><span class="avatar">${initial}${/^https:/.test(user.avatar) ? `<img src="${esc(user.avatar)}" alt="" referrerpolicy="no-referrer">` : ''}</span>
+  <div><b>${esc(user.name || 'حسابي')}</b><small dir="ltr">${esc(user.email)}</small></div></div>
+  <p class="sub" id="acst">${esc($('#st').textContent)}</p><button class="btn" data-logout="1">تسجيل الخروج</button>`;
+  box.querySelector('img')?.addEventListener('error', e => e.target.remove()); // offline: show the initial
+}
+async function logout() {
+  document.querySelectorAll('#lo,[data-logout]').forEach(b => { b.disabled = true; b.setAttribute('aria-busy', 'true'); });
+  await app.signOut();
+  location.reload();
+}
+async function googleSignIn(button) {
+  button.disabled = true; button.setAttribute('aria-busy', 'true'); $('#er').textContent = '';
+  const error = await app.signInGoogle(window.location.origin);
+  if (!error) return; // the page is navigating to Google
+  button.disabled = false; button.removeAttribute('aria-busy'); $('#er').textContent = AUTH_ERR[error] || error;
+}
+// coming back with the browser's Back button must not leave the button spinning
+addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('[aria-busy=true]').forEach(b => { b.disabled = false; b.removeAttribute('aria-busy'); }); });
 function syncBadge() {
   const i = app.info(), now = document.body.dataset.sync, t = STATUS[now] || '';
   $('#st').dataset.state = now || '';
@@ -95,6 +121,7 @@ function syncBadge() {
     lastState = now;
   }
   $('#st').textContent = t + (i.pending && document.body.dataset.sync !== 'local' ? ` · ${i.pending} معلّق` : '') + (i.conflicts.length ? ` · ⚠ ${i.conflicts.length} تعارض` : '');
+  if ($('#acst')) $('#acst').textContent = $('#st').textContent;
 }
 function syncPanel() {
   const i = app.info();
@@ -149,6 +176,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const { view, toggle, edit, del } = b.dataset, find = id => S.habits.find(h => h.id === id);
   if (b.id === 'menu') drawer(true);
+  if (b.dataset.login) { drawer(false); loginModal(); }
+  if (b.dataset.logout) logout();
+  if (b.dataset.google) googleSignIn(b);
   if (b.id === 'dclose') drawer(false);
   if (toggle) justDone = isDone(toggle)(new Date()) ? '' : toggle; // animate only the habit just ticked
   if (view) show(view);
