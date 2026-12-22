@@ -51,11 +51,22 @@ function ui() {
   $('#msg').textContent = MSG[now.getDate() % MSG.length];
   $('#today').innerHTML = `<div class="card hero"><div class="ring" style="--p:${p}"><b>${p}%</b></div><div><h2>تقدم اليوم</h2><p>${today.n} مكتمل · ${today.total - today.n} متبقي</p></div></div>` +
     [['السلسلة الحالية', '🔥 ' + streak], ['كل العادات', S.habits.length]].map(kpi).join('');
-  $('#week').innerHTML = [...Array(7)].map((_, i) => { const d = ago(6 - i), v = Math.round(rate(d).p * 100);
-    return `<div title="${v}%"><small>${v}%</small><span><i style="height:${v}%"></i></span><small>${WD[d.getDay()]}</small></div>`; }).join('');
+  // area chart: completion rate of the last 14 days (oldest on the right, RTL)
+  const pts = [...Array(14)].map((_, i) => [300 - i * 300 / 13, 110 - rate(ago(13 - i)).p * 100]);
+  const line = pts.map(([x, y], i) => i ? `C${(pts[i-1][0] + x) / 2} ${pts[i-1][1]} ${(pts[i-1][0] + x) / 2} ${y} ${x} ${y}` : `M${x} ${y}`).join('');
+  $('#week').innerHTML = `<svg viewBox="-4 0 308 120" role="img" aria-label="نسبة الإنجاز آخر 14 يوم، اليوم ${p}%">
+    <defs><linearGradient id="lg" x1="0" x2="1"><stop stop-color="#b07cf7"/><stop offset="1" stop-color="#67d4f5"/></linearGradient></defs>
+    ${[10, 43, 76, 110].map(y => `<path class="gl" d="M0 ${y}H300"/>`).join('')}
+    <path d="${line}L0 110L300 110Z" fill="url(#lg)" opacity=".18"/><path d="${line}" fill="none" stroke="url(#lg)" stroke-width="3" stroke-linecap="round"/></svg>`;
+  // month calendar shaded by completion
+  const y = now.getFullYear(), m = now.getMonth();
+  $('#caltitle').textContent = now.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+  $('#cal').innerHTML = ['ح','ن','ث','ر','خ','ج','س'].map(n => `<small>${n}</small>`).join('') + '<span></span>'.repeat(new Date(y, m, 1).getDay()) +
+    [...Array(new Date(y, m + 1, 0).getDate())].map((_, i) => { const d = new Date(y, m, i + 1, 12), r = rate(d);
+      return `<b class="${i + 1 === now.getDate() ? 'now' : ''}" style="--a:${d <= now || r.n ? Math.round(r.p * 70) : 0}%" title="${r.n}/${r.total}">${i + 1}</b>`; }).join('');
   $('#bycat').innerHTML = [...new Set(S.habits.filter(h => due(h, now)).map(h => h.category || 'عام'))].map(c => {
-    const all = S.habits.filter(h => due(h, now) && (h.category || 'عام') === c), n = all.filter(h => isDone(h.id)(now)).length;
-    return `<div class="catrow"><span>${esc(c)}</span><progress max="${all.length}" value="${n}" aria-label="${esc(c)}"></progress><small>${n}/${all.length}</small></div>`;
+    const all = S.habits.filter(h => due(h, now) && (h.category || 'عام') === c), n = all.filter(h => isDone(h.id)(now)).length, v = Math.round(n / all.length * 100);
+    return `<div class="catrow"><span class="mini" style="--p:${v}">${v}%</span><div>${esc(c)}<span class="track"><i style="width:${v}%"></i></span></div><small>${n}/${all.length}</small></div>`;
   }).join('') || '<p class="sub">لا توجد عادات مطلوبة اليوم.</p>';
   syncBadge();
   const sync = document.body.dataset.sync;
