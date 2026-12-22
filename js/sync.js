@@ -61,6 +61,22 @@
         }
       }
     }
+    // the cloud lost habits this device thinks are uploaded: send them and their history again
+    async function repair(g) {
+      const { data, error } = await sb.from('habits').select('*').eq('user_id', uid).order('id').range(0, PAGE - 1);
+      if (error || g !== gen) return false;
+      const inCloud = new Set(data.map(r => r.id));
+      const missing = Object.values(state.habits).filter(h => !inCloud.has(h.id));
+      const ids = new Set(missing.map(h => h.id));
+      const history = Object.values(state.done).filter(r => ids.has(r.habitId));
+      missing.forEach(h => { h.rev = 0; C.put(state, 'habits', h); });
+      history.forEach(r => { r.rev = 0; C.put(state, 'done', r); });
+      // ticks for a habit that exists nowhere can never upload, so stop them blocking the queue
+      for (const [key, e] of Object.entries(state.outbox))
+        if (e.type === 'done' && !state.habits[e.row.habitId]) delete state.outbox[key];
+      save();
+      return missing.length > 0;
+    }
     // one sync at a time, so an old response can never land after a newer one
     async function sync() {
       if (!uid) return onStatus('local');
@@ -78,6 +94,7 @@
         }
       } catch (e) {
         console.error(e); lastError = String(e?.message || e);
+        if (e?.code === '23503' && g === gen && await repair(g).catch(() => false)) again = true;
         if (g === gen) { onStatus('error'); later(wait); wait = Math.min(wait * 2, 60000); }
       }
       running = false;
