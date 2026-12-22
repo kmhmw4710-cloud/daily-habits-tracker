@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link rel="stylesheet" href="css/style.css">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("habits-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("habits-theme")||"dark"}catch(e){}</script>
 </head>
 <body>
 <div class="shell">
@@ -28,8 +28,9 @@
 <main>
 <button class="status" id="st" aria-live="polite" aria-haspopup="dialog"></button>
 <section id="v-dash"><header class="bar"><div><h1 id="hi"></h1><p id="date" class="sub"></p><p id="msg"></p></div><button class="btn p" data-add="1">+ أضف عادة</button></header>
-<div class="kpis" id="today"></div><div class="card"><h2>آخر 7 أيام</h2><div id="week" class="week"></div></div>
+<div class="kpis" id="today"></div><div class="dash"><div class="card cal"><h2 id="caltitle"></h2><div id="cal"></div></div>
 <div class="card"><h2>تقدم اليوم حسب التصنيف</h2><div id="bycat"></div></div>
+<div class="card"><h2>آخر 14 يوم</h2><div id="week"></div></div></div>
 <h2>عادات اليوم</h2><div id="cards" class="grid"></div></section>
 <section id="v-habits" hidden><header class="bar"><h1>عاداتي</h1><button class="btn p" id="ad">+ عادة جديدة</button></header>
 <div class="bar"><input id="q" type="search" placeholder="ابحث…" aria-label="بحث"><select id="cat" aria-label="التصنيف"></select>
@@ -63,7 +64,7 @@ const $=s=>document.querySelector(s);
 const MO=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const WD=['أحد','اثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'];
 const DEF=['الفجر جماعة','ورد القرآن','أذكار الصباح والمساء','شرب 2.5 لتر ماء','الذهاب للجيم / تمرين','قراءة 20 دقيقة','3000 سعرة حرارية','النوم الساعة 11 مساءً','تعلم مهارة جديدة','تنظيم مهام اليوم'];
-const KEY='habit-tracker-v1',G='#10b981';
+const KEY='habit-tracker-v1',G='#67d4f5';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pc=v=>Math.round(v*100);
 let now=new Date();
