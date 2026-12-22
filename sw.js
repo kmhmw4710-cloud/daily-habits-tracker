@@ -1,5 +1,5 @@
 // Own files: network first (no stale JS/CSS). Versioned CDN files: cache first. Supabase is never cached.
-const CACHE = 'habits-v5';
+const CACHE = 'habits-v6';
 const SHELL = ['./', 'index.html', 'config.js', 'css/style.css', 'js/core.js', 'js/sync.js', 'js/ui.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 const LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js', 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'];
 const CDN = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
