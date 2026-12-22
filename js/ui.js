@@ -21,11 +21,13 @@ const rate = d => { const all = S.habits.filter(h => due(h, d) && Core.existed(h
 
 function card(h, manage) {
   const on = isDone(h.id)(new Date()), id = esc(h.id);
-  return `<article class="card habit${on ? ' on' : ''}" style="--hc:${safeColor(h.color)}">
+  const st = Core.habitStats(datesOf(h.id), h.days, h.createdAt), month = st.month[1] ? Math.round(st.month[0] / st.month[1] * 100) : 0;
+  return `<article class="card habit${on ? ' on' : ''}${on && justDone === h.id ? ' just' : ''}" style="--hc:${safeColor(h.color)}">
   <span class="badge">${icon(h.icon)}</span>
   <div class="info"><b>${esc(h.name)}</b>${h.description ? `<p class="sub">${esc(h.description)}</p>` : ''}
-  <div><span class="chip">${esc(h.category || 'عام')}</span><span class="chip">🔥 ${Core.streak(isDone(h.id), h.days)} متتالي</span></div>
-  <div class="dots" role="img" aria-label="آخر 7 أيام">${[6,5,4,3,2,1,0].map(n => `<i class="${isDone(h.id)(ago(n)) ? 'y' : due(h, ago(n)) ? '' : 'off'}" title="${dayKey(ago(n))}"></i>`).join('')}</div></div>
+  <div><span class="chip">${esc(h.category || 'عام')}</span><span class="chip${st.current ? ' hot' : ''}">🔥 ${st.current} متتالي</span></div>
+  <div class="dots" role="img" aria-label="آخر 7 أيام">${[6,5,4,3,2,1,0].map(n => `<i class="${isDone(h.id)(ago(n)) ? 'y' : due(h, ago(n)) ? '' : 'off'}" title="${dayKey(ago(n))}"></i>`).join('')}</div>
+  <div class="meter" role="progressbar" aria-label="التزام 30 يوماً" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${month}"><i style="width:${month}%"></i></div></div>
   <button class="tick" data-toggle="${id}" aria-pressed="${on}" aria-label="إنجاز ${esc(h.name)}">${icon('check')}</button>
   ${manage ? `<div class="acts"><button class="btn" data-edit="${id}">تعديل</button><button class="btn d" data-del="${id}">حذف</button></div>` : ''}</article>`;
 }
@@ -84,7 +86,14 @@ function ui() {
   renderStats();
 }
 function syncBadge() {
-  const i = app.info(), t = STATUS[document.body.dataset.sync] || '';
+  const i = app.info(), now = document.body.dataset.sync, t = STATUS[now] || '';
+  $('#st').dataset.state = now || '';
+  if (now && now !== 'syncing' && now !== lastState) {
+    if (now === 'offline') toast('وضع أوفلاين');
+    else if (now === 'error') toast('تعذرت المزامنة');
+    else if (now === 'synced' && lastState) toast('متزامن');
+    lastState = now;
+  }
   $('#st').textContent = t + (i.pending && document.body.dataset.sync !== 'local' ? ` · ${i.pending} معلّق` : '') + (i.conflicts.length ? ` · ⚠ ${i.conflicts.length} تعارض` : '');
 }
 function syncPanel() {
@@ -119,7 +128,19 @@ function habitForm(h) {
     toast('تم الحفظ');
   } }, { t: 'إلغاء' }]);
 }
+// drawer: everything behind it is inert, so focus cannot leave while it is open
+function drawer(open) {
+  const d = $('#drawer'), was = d.classList.contains('open');
+  if (open === was) return;
+  d.classList.toggle('open', open); d.inert = !open; $('#scrim').hidden = !open;
+  document.querySelectorAll('main,.top,#menu').forEach(el => el.inert = open);
+  $('#menu').setAttribute('aria-expanded', open);
+  if (open) (d.querySelector('[aria-current=page]') || $('#dclose')).focus();
+  else $('#menu').focus();
+}
+let lastState = '', justDone = '';
 function show(view) {
+  drawer(false);
   ['dash', 'habits', 'stats', 'settings'].forEach(v => $('#v-' + v).hidden = v !== view);
   document.querySelectorAll('nav [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
   if (view === 'stats') { C1?.resize(); C3?.resize(); $('#heat').scrollLeft = -9999; }
@@ -127,6 +148,9 @@ function show(view) {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const { view, toggle, edit, del } = b.dataset, find = id => S.habits.find(h => h.id === id);
+  if (b.id === 'menu') drawer(true);
+  if (b.id === 'dclose') drawer(false);
+  if (toggle) justDone = isDone(toggle)(new Date()) ? '' : toggle; // animate only the habit just ticked
   if (view) show(view);
   if (b.dataset.retry) app.sync();
   if (b.id === 'st' || b.dataset.sync) syncPanel();
@@ -142,12 +166,15 @@ document.addEventListener('click', e => {
     C1?.destroy(); C3?.destroy(); initCharts(); render();
   }
 });
+document.addEventListener('click', e => { if (e.target.id === 'scrim') drawer(false); });
 document.addEventListener('input', e => { if (['q', 'cat', 'sort'].includes(e.target.id)) ui(); });
 // Escape must work even when a re-rendered dialog has lost focus
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) close(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+  if (!$('#modal').hidden) close(); else drawer(false); });
 // a tab left open overnight must move to the new day
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 addEventListener('DOMContentLoaded', () => {
+  $('#menu').innerHTML = icon('list') + '<span>القائمة</span>';
   const nav = { dash: 'home', habits: 'list', stats: 'chart', settings: 'gear' };
   document.querySelectorAll('nav [data-view]').forEach(b => b.innerHTML = icon(nav[b.dataset.view]) + `<span>${b.textContent}</span>`);
   show('dash');
