@@ -16,14 +16,17 @@
 <script src="js/sync.js"></script>
 <script src="js/ui.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <link rel="stylesheet" href="css/style.css">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("habits-theme")||"dark"}catch(e){}</script>
 </head>
 <body>
 <div class="shell">
-<nav aria-label="التنقل"><b class="logo"><img src="icon-192.png" alt="" width="40" height="40">عاداتي</b>
+<header class="top"><b class="logo"><img src="icon-192.png" alt="" width="32" height="32">عاداتي</b></header>
+<button id="menu" aria-controls="drawer" aria-expanded="false" aria-label="فتح القائمة"></button>
+<div id="scrim" hidden></div>
+<nav id="drawer" aria-label="التنقل الرئيسي" inert><div class="dhead"><b class="logo"><img src="icon-192.png" alt="" width="40" height="40">عاداتي</b><button id="dclose" aria-label="إغلاق القائمة">✕</button></div>
 <button data-view="dash">الرئيسية</button><button data-view="habits">عاداتي</button><button data-view="stats">الإحصائيات</button><button data-view="settings">الإعدادات</button></nav>
 <main>
 <button class="status" id="st" aria-live="polite" aria-haspopup="dialog"></button>
@@ -122,7 +125,7 @@ const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim
 const scl={x:{reverse:true,grid:{display:false}},y:{position:'right',min:0,max:100,ticks:{callback:v=>v+'%',stepSize:25},grid:{color:'#1f3a30'}}};
 let C1,C3;
 function initCharts(){if(!window.Chart)return;
- Chart.defaults.color=css('--mu');scl.y.grid.color=css('--line');Chart.defaults.font.family='Readex Pro, Tahoma, sans-serif';
+ Chart.defaults.color=css('--mu');scl.y.grid.color=css('--line');Chart.defaults.font.family='Cairo, Tahoma, sans-serif';
  const tip={callbacks:{label:x=>x.parsed.y+'%'}};
  C1=new Chart($('#c1'),{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:G,borderRadius:8}]},options:{...base,scales:scl,plugins:{legend:{display:false},tooltip:tip}}});
  C3=new Chart($('#c3'),{type:'doughnut',data:{labels:['مكتمل','غير مكتمل'],datasets:[{data:[0,1],backgroundColor:[G,css('--line')],borderColor:css('--card'),borderWidth:3}]},options:{...base,cutout:'64%',plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:12}}}}})}
